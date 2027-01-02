@@ -1,10 +1,43 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbyAH-8NyOEHASf28TvQPY8x20YD46U6m0TRMd7iRzfU6OtX7M0hbSX9N9eBS1_znhe7/exec';
 
+const swalTheme = {
+  confirmButtonColor: '#166534',
+  cancelButtonColor: '#64748b',
+  reverseButtons: true,
+  customClass: {
+    popup: 'rounded-2xl',
+    confirmButton: 'rounded-lg px-5 py-2.5 text-sm font-bold',
+    cancelButton: 'rounded-lg px-5 py-2.5 text-sm font-bold'
+  }
+};
+
+function showSuccess(message) {
+  return Swal.fire({
+    ...swalTheme,
+    icon: 'success',
+    title: 'Berhasil',
+    text: message,
+    timer: 2200,
+    timerProgressBar: true
+  });
+}
+
+function showError(message) {
+  return Swal.fire({
+    ...swalTheme,
+    icon: 'error',
+    title: 'Terjadi kesalahan',
+    text: message
+  });
+}
+
 let state = {
   guru: null,
   semuaSiswa: [],
   siswaKelasAktif: []
 };
+
+let raportRequestSequence = 0;
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW gagal:', err));
@@ -15,10 +48,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const savedSession = localStorage.getItem('APP_SESSION');
   if (savedSession) {
-    const parsed = JSON.parse(savedSession);
-    state.guru = parsed.guru;
-    state.semuaSiswa = parsed.siswa;
-    initDashboard();
+    try {
+      const parsed = JSON.parse(savedSession);
+      state.guru = parsed.guru;
+      state.semuaSiswa = parsed.siswa;
+      initDashboard();
+    } catch (err) {
+      localStorage.removeItem('APP_SESSION');
+    }
   }
 });
 
@@ -48,21 +85,46 @@ document.getElementById('form-login').addEventListener('submit', async (e) => {
       state.semuaSiswa = res.siswa;
       localStorage.setItem('APP_SESSION', JSON.stringify(res));
       initDashboard();
+      await Swal.fire({
+        ...swalTheme,
+        icon: 'success',
+        title: 'Login berhasil',
+        text: `Selamat datang, ${res.guru.Nama_Guru}`,
+        timer: 1800,
+        timerProgressBar: true
+      });
     } else {
       msg.textContent = res.message;
       msg.classList.remove('hidden');
+      await showError(res.message);
     }
   } catch (err) {
     msg.textContent = 'Gagal terhubung ke server. Periksa koneksi internet.';
     msg.classList.remove('hidden');
+    await showError('Gagal terhubung ke server. Periksa koneksi internet.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Masuk Aplikasi';
   }
 });
 
-function logout() {
+async function logout() {
+  const result = await Swal.fire({
+    ...swalTheme,
+    icon: 'question',
+    title: 'Keluar aplikasi?',
+    text: 'Sesi login Anda akan diakhiri.',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, keluar',
+    cancelButtonText: 'Batal'
+  });
+
+  if (!result.isConfirmed) return;
+
   localStorage.removeItem('APP_SESSION');
+  localStorage.removeItem('ACTIVE_TAB');
+  localStorage.removeItem('ACTIVE_KELAS');
+  localStorage.removeItem('ACTIVE_SEMESTER');
   location.reload();
 }
 
@@ -77,11 +139,22 @@ function initDashboard() {
   const daftarKelas = String(state.guru.Kelas_Diampu).split(',').map(k => k.trim());
   selectKelas.innerHTML = daftarKelas.map(k => `<option value="${k}">${k}</option>`).join('');
 
+  const savedKelas = localStorage.getItem('ACTIVE_KELAS');
+  if (savedKelas && daftarKelas.includes(savedKelas)) {
+    selectKelas.value = savedKelas;
+  }
+
+  const savedSemester = localStorage.getItem('ACTIVE_SEMESTER');
+  const semesterSelect = document.getElementById('nilai-semester');
+  if (savedSemester) semesterSelect.value = savedSemester;
+
   onKelasChange();
+  switchTab(localStorage.getItem('ACTIVE_TAB') || 'absensi');
 }
 
 function onKelasChange() {
   const kelas = document.getElementById('select-kelas').value;
+  localStorage.setItem('ACTIVE_KELAS', kelas);
   state.siswaKelasAktif = state.semuaSiswa.filter(s => String(s.Kelas).trim() === kelas);
 
   renderFormAbsensi();
@@ -92,26 +165,66 @@ function onKelasChange() {
     .map(s => `<option value="${s.NIS}">${s.Nama_Siswa} (${s.NIS})</option>`)
     .join('');
   document.getElementById('print-area').classList.add('hidden');
+  muatNilaiTersimpan();
+  if (document.getElementById('tab-raport') && !document.getElementById('tab-raport').classList.contains('hidden')) {
+    muatRaport();
+  }
+}
+
+function onSemesterChange() {
+  localStorage.setItem('ACTIVE_SEMESTER', document.getElementById('nilai-semester').value);
+  muatNilaiTersimpan();
+  if (!document.getElementById('tab-raport').classList.contains('hidden')) {
+    muatRaport();
+  }
+}
+
+function tampilkanLoadingNilai(jumlah = 3) {
+  const container = document.getElementById('list-siswa-nilai');
+  container.innerHTML = Array.from({ length: jumlah }, (_, i) => `
+    <div class="student-row loading-card px-4 py-4" aria-label="Memuat data nilai">
+      <div class="mb-3 flex items-center justify-between">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <div class="skeleton h-9 w-9 shrink-0 rounded-full"></div>
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="skeleton h-3 w-32 max-w-[65%]"></div>
+            <div class="skeleton h-2 w-20"></div>
+          </div>
+        </div>
+        <div class="skeleton h-7 w-16 shrink-0"></div>
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="skeleton h-10"></div>
+        <div class="skeleton h-10"></div>
+        <div class="skeleton h-10"></div>
+      </div>
+    </div>
+  `).join('');
 }
 
 async function muatNilaiTersimpan() {
   const kelas = document.getElementById('select-kelas').value;
   const mapel = state.guru.Mapel;
   const semester = document.getElementById('nilai-semester').value;
+  const btn = document.getElementById('btn-simpan-nilai');
 
-  // Reset form ke 0 terlebih dahulu sebelum memuat data dari server
-  state.siswaKelasAktif.forEach(s => {
-    document.getElementById(`tugas_${s.NIS}`).value = 0;
-    document.getElementById(`uts_${s.NIS}`).value = 0;
-    document.getElementById(`uas_${s.NIS}`).value = 0;
-    document.getElementById(`akhir_${s.NIS}`).textContent = 0;
-  });
+  tampilkanLoadingNilai(Math.min(state.siswaKelasAktif.length || 3, 4));
+  btn.disabled = true;
+  btn.textContent = 'Memuat data nilai...';
 
   const url = `${API_URL}?action=get_nilai&kelas=${encodeURIComponent(kelas)}&mapel=${encodeURIComponent(mapel)}&semester=${encodeURIComponent(semester)}`;
 
   try {
     const response = await fetch(url);
     const res = await response.json();
+    renderFormNilai();
+
+    state.siswaKelasAktif.forEach(s => {
+      document.getElementById(`tugas_${s.NIS}`).value = 0;
+      document.getElementById(`uts_${s.NIS}`).value = 0;
+      document.getElementById(`uas_${s.NIS}`).value = 0;
+      document.getElementById(`akhir_${s.NIS}`).textContent = 0;
+    });
 
     if (res.status === 'success' && res.data.length > 0) {
       res.data.forEach(item => {
@@ -125,44 +238,53 @@ async function muatNilaiTersimpan() {
       });
     }
   } catch (err) {
+    renderFormNilai();
     console.warn('Gagal memuat nilai lama:', err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Simpan Semua Nilai';
   }
 }
 
 
 function switchTab(tabName) {
+  localStorage.setItem('ACTIVE_TAB', tabName);
   ['absensi', 'nilai', 'raport'].forEach(t => {
     document.getElementById(`tab-${t}`).classList.add('hidden');
     const nav = document.getElementById(`nav-${t}`);
-    nav.classList.remove('text-teal-700', 'font-bold');
-    nav.classList.add('text-slate-400');
+    nav.classList.remove('active');
   });
 
   document.getElementById(`tab-${tabName}`).classList.remove('hidden');
   const activeNav = document.getElementById(`nav-${tabName}`);
-  activeNav.classList.remove('text-slate-400');
-  activeNav.classList.add('text-teal-700', 'font-bold');
+  activeNav.classList.add('active');
+
+  if (tabName === 'raport') {
+    muatRaport();
+  }
 }
 
 function renderFormAbsensi() {
   const container = document.getElementById('list-siswa-absen');
   if (state.siswaKelasAktif.length === 0) {
-    container.innerHTML = '<p class="text-center text-xs text-slate-400 py-6">Tidak ada data siswa di kelas ini.</p>';
+    container.innerHTML = '<div class="px-4 py-10 text-center"><span class="material-symbols-outlined text-3xl text-slate-300">group_off</span><p class="mt-2 text-sm text-slate-500">Tidak ada data siswa di kelas ini.</p></div>';
     return;
   }
 
   container.innerHTML = state.siswaKelasAktif.map((s, i) => `
-    <div class="bg-white p-3 rounded-xl shadow-sm flex justify-between items-center">
-      <div>
-        <p class="text-sm font-bold text-slate-800">${i + 1}. ${s.Nama_Siswa}</p>
-        <p class="text-[11px] text-slate-400">NIS: ${s.NIS}</p>
+    <div class="student-row attendance-row flex items-center justify-between gap-3 px-4 py-3.5">
+      <div class="flex flex-1 min-w-0 items-center gap-3">
+        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">${i + 1}</div>
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-bold text-slate-800">${s.Nama_Siswa}</p>
+          <p class="mt-0.5 text-[11px] font-medium text-slate-400">NIS ${s.NIS}</p>
+        </div>
       </div>
-      <div class="flex gap-1.5" data-nis="${s.NIS}">
+      <div class="attendance-options flex shrink-0 gap-1.5" data-nis="${s.NIS}">
         ${['H', 'S', 'I', 'A'].map(st => `
           <label class="cursor-pointer">
-            <input type="radio" name="absen_${s.NIS}" value="${st}" ${st === 'H' ? 'checked' : ''} class="peer hidden">
-            <span class="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-xs font-bold
-              peer-checked:bg-teal-700 peer-checked:text-white peer-checked:border-teal-700">
+            <input type="radio" name="absen_${s.NIS}" value="${st}" ${st === 'H' ? 'checked' : ''} class="attendance-input hidden">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 text-xs font-bold text-slate-500 transition">
               ${st}
             </span>
           </label>
@@ -192,9 +314,9 @@ async function kirimAbsensi() {
 
   try {
     const res = await postApi('simpan_absensi', { payload });
-    alert(res.message);
+    await showSuccess(res.message);
   } catch (err) {
-    alert('Gagal menyimpan absensi.');
+    await showError('Gagal menyimpan absensi.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Simpan Absensi Kelas';
@@ -203,29 +325,39 @@ async function kirimAbsensi() {
 
 function renderFormNilai() {
   const container = document.getElementById('list-siswa-nilai');
+  if (state.siswaKelasAktif.length === 0) {
+    container.innerHTML = '<div class="px-4 py-10 text-center"><span class="material-symbols-outlined text-3xl text-slate-300">group_off</span><p class="mt-2 text-sm text-slate-500">Tidak ada data siswa di kelas ini.</p></div>';
+    return;
+  }
   container.innerHTML = state.siswaKelasAktif.map((s, i) => `
-    <div class="bg-white p-3.5 rounded-xl shadow-sm space-y-2">
-      <div class="flex justify-between items-center">
-        <p class="text-sm font-bold text-slate-800">${i + 1}. ${s.Nama_Siswa}</p>
-        <span class="text-xs font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded">
+    <div class="student-row px-4 py-4">
+      <div class="mb-3 flex items-center justify-between">
+        <div class="flex flex-1 min-w-0 items-center gap-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">${i + 1}</div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-bold text-slate-800">${s.Nama_Siswa}</p>
+            <p class="mt-0.5 text-[11px] font-medium text-slate-400">NIS ${s.NIS}</p>
+          </div>
+        </div>
+        <span class="shrink-0 rounded-lg bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">
           Akhir: <span id="akhir_${s.NIS}">0</span>
         </span>
       </div>
-      <div class="grid grid-cols-3 gap-2">
+      <div class="grid grid-cols-3 gap-2.5">
         <div>
-          <label class="text-[10px] text-slate-500 block">Tugas (30%)</label>
+          <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">Tugas 30%</label>
           <input type="number" id="tugas_${s.NIS}" min="0" max="100" value="0" oninput="hitungNilaiAkhir('${s.NIS}')"
-            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-center font-semibold">
+            class="field w-full px-2 py-2 text-sm text-center font-bold">
         </div>
         <div>
-          <label class="text-[10px] text-slate-500 block">UTS (30%)</label>
+          <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">UTS 30%</label>
           <input type="number" id="uts_${s.NIS}" min="0" max="100" value="0" oninput="hitungNilaiAkhir('${s.NIS}')"
-            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-center font-semibold">
+            class="field w-full px-2 py-2 text-sm text-center font-bold">
         </div>
         <div>
-          <label class="text-[10px] text-slate-500 block">UAS (40%)</label>
+          <label class="mb-1.5 block text-[10px] font-bold uppercase tracking-wide text-slate-400">UAS 40%</label>
           <input type="number" id="uas_${s.NIS}" min="0" max="100" value="0" oninput="hitungNilaiAkhir('${s.NIS}')"
-            class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-center font-semibold">
+            class="field w-full px-2 py-2 text-sm text-center font-bold">
         </div>
       </div>
     </div>
@@ -262,9 +394,9 @@ async function kirimNilai() {
 
   try {
     const res = await postApi('simpan_nilai', { payload });
-    alert(res.message);
+    await showSuccess(res.message);
   } catch (err) {
-    alert('Gagal menyimpan nilai.');
+    await showError('Gagal menyimpan nilai.');
   } finally {
     btn.disabled = false;
     btn.textContent = 'Simpan Semua Nilai';
@@ -272,16 +404,29 @@ async function kirimNilai() {
 }
 
 async function muatRaport() {
+  const requestSequence = ++raportRequestSequence;
   const nis = document.getElementById('raport-siswa').value;
   const kelas = document.getElementById('select-kelas').value;
   const semester = document.getElementById('nilai-semester').value;
   const siswaObj = state.siswaKelasAktif.find(s => String(s.NIS) === String(nis));
+  const printArea = document.getElementById('print-area');
+  const loading = document.getElementById('raport-loading');
+
+  if (!nis || !siswaObj) {
+    printArea.classList.add('hidden');
+    return;
+  }
+
+  printArea.classList.remove('hidden');
+  loading.classList.remove('hidden');
+  loading.classList.add('flex');
 
   const url = `${API_URL}?action=raport&nis=${encodeURIComponent(nis)}&kelas=${encodeURIComponent(kelas)}&semester=${encodeURIComponent(semester)}`;
 
   try {
     const response = await fetch(url);
     const res = await response.json();
+    if (requestSequence !== raportRequestSequence) return;
 
     if (res.status === 'success') {
       document.getElementById('print-area').classList.remove('hidden');
@@ -310,6 +455,12 @@ async function muatRaport() {
       document.getElementById('r-alpa').textContent = res.absensi.A || 0;
     }
   } catch (err) {
-    alert('Gagal memuat data raport. Periksa koneksi internet.');
+    if (requestSequence !== raportRequestSequence) return;
+    await showError('Gagal memuat data raport. Periksa koneksi internet.');
+  } finally {
+    if (requestSequence === raportRequestSequence) {
+      loading.classList.add('hidden');
+      loading.classList.remove('flex');
+    }
   }
 }

@@ -1,209 +1,312 @@
 <!DOCTYPE html>
 <html lang="id">
-
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#0f766e">
-    <title>E-Absensi & Raport</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="theme-color" content="#14532d">
+    <title>Sistem Akademik Santri</title>
     <link rel="manifest" href="manifest.json">
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Material Symbols Rounded -->
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-
-
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
     <style>
-        /* Pengaturan khusus saat mencetak Raport PDF */
+        :root { --brand: #166534; --brand-dark: #14532d; --brand-soft: #dcfce7; }
+        body { font-family: Inter, sans-serif; background: #f8fafc; }
+        .brand-font { font-family: Manrope, Inter, sans-serif; }
+        .hidden { display: none !important; }
+        .card { background: white; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 1px 2px rgba(15,23,42,.03); }
+        .field { border: 1px solid #cbd5e1; border-radius: 9px; background: white; outline: none; transition: .15s ease; }
+        .field:focus { border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.10); }
+        body, .main-shell, .content-wrap { min-width: 0; }
+        .sidebar, .main-shell, .content-wrap, .card { box-sizing: border-box; }
+        .nav-item { color: #94a3b8; }
+        .nav-item.active { color: #166534; background: #f0fdf4; }
+        .nav-item.active .nav-label { color: #166534; }
+        .student-row { border-bottom: 1px solid #f1f5f9; }
+        .student-row:last-child { border-bottom: 0; }
+        .attendance-input:checked + span { background: var(--brand); border-color: var(--brand); color: white; }
+        .attendance-input[value="S"]:checked + span { background: #2563eb; border-color: #2563eb; }
+        .attendance-input[value="I"]:checked + span { background: #d97706; border-color: #d97706; }
+        .attendance-input[value="A"]:checked + span { background: #dc2626; border-color: #dc2626; }
+        .loading-card {
+            position: relative;
+            overflow: hidden;
+        }
+        #print-area { position: relative; }
+        .skeleton {
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+            background-size: 200% 100%;
+            animation: skeleton-shimmer 1.25s ease-in-out infinite;
+            border-radius: 6px;
+        }
+        .loading-spinner {
+            width: 22px;
+            height: 22px;
+            border: 3px solid #dcfce7;
+            border-top-color: #166534;
+            border-radius: 9999px;
+            animation: spin-loading .7s linear infinite;
+        }
+        @keyframes skeleton-shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        @keyframes spin-loading {
+            to { transform: rotate(360deg); }
+        }
+        .mobile-logout { display: none; }
+        @media (min-width: 768px) and (max-width: 1023px) {
+            .sidebar { width: 88px !important; }
+            .sidebar-brand { justify-content: center; padding-left: 0; padding-right: 0; }
+            .sidebar-brand > div:last-child { display: none; }
+            .sidebar-nav { align-items: center; padding-left: 10px; padding-right: 10px; }
+            .nav-item { width: 68px; height: 58px; justify-content: center; flex-direction: column; gap: 2px; padding: 8px 4px; }
+            .nav-item .nav-label { font-size: 9px; }
+            .sidebar-profile { padding: 12px 10px; }
+            .sidebar-profile button { justify-content: center; font-size: 0; }
+            .sidebar-profile button .material-symbols-outlined { font-size: 20px; }
+            .main-shell { margin-left: 88px !important; }
+            .content-wrap { padding-left: 20px; padding-right: 20px; }
+        }
+        @media (max-width: 767px) {
+            .sidebar { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important; width: 100% !important; height: calc(74px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); flex-direction: row; z-index: 50; border-top: 1px solid #e2e8f0; border-right: 0; }
+            .sidebar-brand, .sidebar-profile { display: none !important; }
+            .sidebar-nav { flex: 1; display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 4px; padding: 5px 8px 7px; }
+            .nav-item { width: 100%; height: 52px; min-width: 0; border-radius: 10px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 4px 2px; }
+            .nav-item .material-symbols-outlined { font-size: 21px; }
+            .nav-item .nav-label { width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; line-height: 14px; text-align: center; }
+            .main-shell { margin-left: 0 !important; padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+            .mobile-logout { display: flex; }
+            header { height: 64px !important; }
+            .content-wrap { padding: 12px 12px 16px; }
+            .card { border-radius: 12px; }
+            #view-login { padding: 16px; }
+            #view-login .card { padding: 24px 20px; }
+            #view-login h1 { font-size: 18px; }
+            .content-wrap header { padding-left: 12px; padding-right: 12px; }
+            .kelas-filter-row { flex-direction: column; align-items: stretch !important; }
+            .kelas-filter-row > div:first-child { width: 100%; }
+            .kelas-filter-row select { width: 100%; min-width: 0 !important; }
+            #tab-absensi > .card:first-child { flex-direction: column; align-items: stretch; gap: 10px; }
+            #absen-tanggal { width: 100%; max-width: none !important; }
+            #tab-nilai > .card:first-child { flex-direction: column; align-items: stretch; gap: 10px; }
+            #nilai-semester { width: 100%; max-width: none !important; }
+        }
+        @media (max-width: 420px) {
+            .attendance-row { align-items: flex-start; }
+            .student-row { gap: 8px; padding-left: 12px; padding-right: 12px; }
+            .student-row .attendance-options { gap: 4px; }
+            .student-row .attendance-options label span { width: 30px; height: 30px; }
+            .student-row > div:first-child { min-width: 0; gap: 8px; }
+            .student-row > div:first-child > div:first-child { width: 32px; height: 32px; }
+            .nav-item .nav-label { white-space: nowrap; }
+            #absen-tanggal { max-width: 132px; }
+            #nilai-semester { max-width: 138px; }
+            #print-area { padding: 16px; }
+        }
         @media print {
-            .no-print {
-                display: none !important;
-            }
-
-            body {
-                background: white !important;
-                padding: 0 !important;
-            }
-
-            #print-area {
-                box-shadow: none !important;
-                border: none !important;
-                width: 100% !important;
-            }
+            .no-print { display: none !important; }
+            body { background: white !important; }
+            .main-shell { margin: 0 !important; padding: 0 !important; }
+            .content-wrap { max-width: none !important; }
+            #print-area { display: block !important; border: 0 !important; box-shadow: none !important; width: 100% !important; }
         }
     </style>
 </head>
-
-<body class="bg-slate-100 text-slate-800 pb-24 select-none">
-
-    <!-- ================= HALAMAN LOGIN ================= -->
-    <div id="view-login" class="min-h-screen flex items-center justify-center p-4 no-print">
-        <div class="bg-white w-full max-w-sm rounded-2xl shadow-lg p-6">
-            <div class="text-center mb-6">
-                <div
-                    class="w-14 h-14 bg-teal-700 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold shadow">
-                    AR
+<body class="text-slate-800">
+    <div id="view-login" class="min-h-screen flex items-center justify-center p-5 no-print">
+        <div class="w-full max-w-[420px]">
+            <div class="card p-8 sm:p-10">
+                <div class="mb-8 text-center">
+                    <div class="w-16 h-16 rounded-2xl bg-green-800 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-green-900/10">
+                        <img src="image.png" alt="Logo" class="w-11 h-11 object-contain">
+                    </div>
+                    <h1 class="brand-font text-xl sm:text-2xl font-extrabold text-slate-900">Sistem Akademik Santri</h1>
+                    <p class="mt-2 text-sm text-slate-500">Masuk untuk mengelola absensi dan penilaian</p>
                 </div>
-                <h1 class="text-xl font-bold text-slate-800">Sistem Akademik</h1>
-                <p class="text-xs text-slate-500 mt-1">Masukkan PIN Guru untuk melanjutkan</p>
+                <form id="form-login" class="space-y-5">
+                    <div>
+                        <label for="input-pin" class="block mb-2 text-sm font-semibold text-slate-700">PIN Guru</label>
+                        <input type="password" id="input-pin" inputmode="numeric" placeholder="Masukkan PIN"
+                            required autocomplete="current-password"
+                            class="field w-full px-4 py-3.5 text-center text-lg tracking-[0.35em] font-bold">
+                    </div>
+                    <button type="submit" id="btn-login"
+                        class="w-full rounded-lg bg-green-800 px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-900 active:scale-[.99]">
+                        Masuk ke aplikasi
+                    </button>
+                </form>
+                <p id="login-msg" class="mt-4 hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-center text-xs font-medium text-red-700"></p>
             </div>
-
-            <form id="form-login" class="space-y-4">
-                <div>
-                    <input type="password" id="input-pin" inputmode="numeric" placeholder="Masukkan PIN (contoh: 1234)"
-                        required
-                        class="w-full text-center text-xl tracking-widest font-bold border border-slate-300 rounded-xl py-3 focus:outline-none focus:border-teal-600">
-                </div>
-                <button type="submit" id="btn-login"
-                    class="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-3 rounded-xl shadow transition">
-                    Masuk Aplikasi
-                </button>
-            </form>
-            <p id="login-msg" class="text-center text-xs text-red-600 mt-3 hidden"></p>
+            <p class="mt-5 text-center text-xs text-slate-400">&copy; Sistem Akademik Santri</p>
         </div>
     </div>
 
-    <!-- ================= AREA APLIKASI UTAMA ================= -->
     <div id="view-app" class="hidden">
-        <!-- Top Header -->
-        <header
-            class="bg-teal-700 text-white px-4 py-3.5 sticky top-0 z-20 shadow flex justify-between items-center no-print">
-            <div>
-                <h2 id="header-guru" class="font-bold text-sm leading-tight">Nama Guru</h2>
-                <p id="header-mapel" class="text-xs text-teal-100">Mata Pelajaran</p>
-            </div>
-            <button onclick="logout()" class="text-xs bg-teal-800 px-3 py-1.5 rounded-lg border border-teal-600">
-                Keluar
-            </button>
-        </header>
-
-        <!-- Filter Kelas Global -->
-        <div class="bg-white px-4 py-3 border-b border-slate-200 flex gap-2 items-center no-print">
-            <label class="text-xs font-semibold text-slate-500">Kelas:</label>
-            <select id="select-kelas" onchange="onKelasChange()"
-                class="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold focus:outline-none">
-            </select>
-        </div>
-
-        <!-- TAB 1: ABSENSI -->
-        <main id="tab-absensi" class="p-4 max-w-xl mx-auto space-y-3 no-print">
-            <div class="bg-white p-3 rounded-xl shadow-sm flex justify-between items-center">
-                <span class="text-xs font-semibold text-slate-500">Tanggal Pertemuan</span>
-                <input type="date" id="absen-tanggal"
-                    class="text-sm font-semibold border border-slate-300 rounded-lg px-2 py-1">
-            </div>
-
-            <div id="list-siswa-absen" class="space-y-2"></div>
-
-            <button onclick="kirimAbsensi()" id="btn-simpan-absen"
-                class="w-full bg-teal-700 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-95 transition mt-4">
-                Simpan Absensi Kelas
-            </button>
-        </main>
-
-        <!-- TAB 2: INPUT NILAI -->
-        <main id="tab-nilai" class="p-4 max-w-xl mx-auto space-y-3 hidden no-print">
-            <div class="bg-white p-3 rounded-xl shadow-sm flex justify-between items-center">
-                <span class="text-xs font-semibold text-slate-500">Semester</span>
-                <select id="nilai-semester" onchange="muatNilaiTersimpan()" class="text-sm font-semibold border border-slate-300 rounded-lg px-2 py-1">
-                    <option value="Ganjil 2026">Ganjil 2026</option>
-                    <option value="Genap 2027">Genap 2027</option>
-                </select>
-            </div>
-            <p class="text-[11px] text-slate-500 px-1">*Rumus Otomatis: 30% Tugas + 30% UTS + 40% UAS</p>
-
-            <div id="list-siswa-nilai" class="space-y-2.5"></div>
-
-            <button onclick="kirimNilai()" id="btn-simpan-nilai"
-                class="w-full bg-teal-700 text-white font-bold py-3.5 rounded-xl shadow-md active:scale-95 transition mt-4">
-                Simpan Semua Nilai
-            </button>
-        </main>
-
-        <!-- TAB 3: CETAK RAPORT -->
-        <main id="tab-raport" class="p-4 max-w-xl mx-auto space-y-3 hidden">
-            <div class="bg-white p-3 rounded-xl shadow-sm space-y-2 no-print">
-                <label class="text-xs font-semibold text-slate-500 block">Pilih Siswa untuk Dilihat / Cetak:</label>
-                <div class="flex gap-2">
-                    <select id="raport-siswa"
-                        class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-sm"></select>
-                    <button onclick="muatRaport()"
-                        class="bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold">
-                        Cek
-                    </button>
+        <aside class="sidebar fixed inset-y-0 left-0 z-40 flex w-[232px] flex-col border-r border-slate-200 bg-white no-print">
+            <div class="sidebar-brand flex h-20 items-center gap-3 px-5 border-b border-slate-100">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-800">
+                    <img src="image.png" alt="" class="h-7 w-7 object-contain">
+                </div>
+                <div>
+                    <p class="brand-font text-sm font-extrabold leading-tight text-slate-900">Akademik</p>
+                    <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Santri</p>
                 </div>
             </div>
+            <nav class="sidebar-nav flex flex-1 flex-col gap-1 px-3 py-5">
+                <button onclick="switchTab('absensi')" id="nav-absensi" class="nav-item active flex items-center gap-3 rounded-lg px-3 py-3 text-left transition">
+                    <span class="material-symbols-outlined text-[21px]">fact_check</span>
+                    <span class="nav-label text-sm font-semibold">Absensi</span>
+                </button>
+                <button onclick="switchTab('nilai')" id="nav-nilai" class="nav-item flex items-center gap-3 rounded-lg px-3 py-3 text-left transition">
+                    <span class="material-symbols-outlined text-[21px]">edit_note</span>
+                    <span class="nav-label text-sm font-semibold">Input Nilai</span>
+                </button>
+                <button onclick="switchTab('raport')" id="nav-raport" class="nav-item flex items-center gap-3 rounded-lg px-3 py-3 text-left transition">
+                    <span class="material-symbols-outlined text-[21px]">description</span>
+                    <span class="nav-label text-sm font-semibold">Raport</span>
+                </button>
+            </nav>
+            <div class="sidebar-profile border-t border-slate-100 p-4">
+                <button onclick="logout()" class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-red-600">
+                    <span class="material-symbols-outlined text-[20px]">logout</span>
+                    Keluar
+                </button>
+            </div>
+        </aside>
 
-            <!-- Lembar Raport Siap Print -->
-            <div id="print-area" class="bg-white p-5 rounded-xl shadow-sm border border-slate-200 hidden">
-                <div class="border-b-2 border-slate-800 pb-3 mb-4 text-center">
-                    <h3 class="font-bold text-base uppercase">Laporan Hasil Belajar Siswa</h3>
-                    <p id="raport-subjudul" class="text-xs text-slate-600">Semester Ganjil 2026</p>
+        <div class="main-shell ml-[232px] min-h-screen">
+            <header class="sticky top-0 z-30 h-[72px] border-b border-slate-200 bg-white/95 px-5 backdrop-blur no-print">
+                <div class="mx-auto flex h-full max-w-6xl items-center justify-between">
+                    <div>
+                        <p class="brand-font text-base font-extrabold text-slate-900">Dashboard Akademik</p>
+                        <p id="header-mapel" class="mt-0.5 text-xs text-slate-500">Mata Pelajaran</p>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="hidden text-right sm:block">
+                            <p id="header-guru" class="text-sm font-bold text-slate-800">Nama Guru</p>
+                            <p class="text-[10px] uppercase tracking-wider text-slate-400">Pengajar</p>
+                        </div>
+                        <button onclick="logout()" class="mobile-logout h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500" aria-label="Keluar">
+                            <span class="material-symbols-outlined text-[19px]">logout</span>
+                        </button>
+                        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-green-800">
+                            <span class="material-symbols-outlined text-[20px]">person</span>
+                        </div>
+                    </div>
                 </div>
+            </header>
 
-                <div class="text-xs space-y-1 mb-4">
-                    <p><span class="font-semibold w-20 inline-block">Nama</span>: <span id="r-nama">-</span></p>
-                    <p><span class="font-semibold w-20 inline-block">NIS</span>: <span id="r-nis">-</span></p>
-                    <p><span class="font-semibold w-20 inline-block">Kelas</span>: <span id="r-kelas">-</span></p>
-                </div>
-
-                <table class="w-full text-xs border-collapse border border-slate-300 mb-4">
-                    <thead class="bg-slate-100">
-                        <tr>
-                            <th class="border border-slate-300 p-2 text-left">Mata Pelajaran</th>
-                            <th class="border border-slate-300 p-2 text-center">Tugas</th>
-                            <th class="border border-slate-300 p-2 text-center">UTS</th>
-                            <th class="border border-slate-300 p-2 text-center">UAS</th>
-                            <th class="border border-slate-300 p-2 text-center">Akhir</th>
-                        </tr>
-                    </thead>
-                    <tbody id="r-tabel-nilai"></tbody>
-                </table>
-
-                <div class="text-xs border border-slate-300 rounded p-2.5 bg-slate-50">
-                    <p class="font-bold mb-1">Rekap Ketidakhadiran:</p>
-                    <div class="grid grid-cols-3 text-center">
-                        <div>Sakit: <strong id="r-sakit">0</strong></div>
-                        <div>Izin: <strong id="r-izin">0</strong></div>
-                        <div>Alpa: <strong id="r-alpa">0</strong></div>
+            <main class="content-wrap mx-auto max-w-6xl px-4 py-5 sm:px-6 lg:px-8">
+                <div class="kelas-filter-row card mb-5 flex flex-col gap-3 px-4 py-3 no-print sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-green-50 text-green-700">
+                            <span class="material-symbols-outlined text-[20px]">school</span>
+                        </span>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kelas aktif</p>
+                            <select id="select-kelas" onchange="onKelasChange()" class="field mt-1 min-w-[180px] px-3 py-1.5 text-sm font-bold text-slate-800"></select>
+                        </div>
+                    </div>
+                    <div class="hidden items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 sm:flex">
+                        <span class="material-symbols-outlined text-[16px]">verified</span>
+                        Data tersinkron
                     </div>
                 </div>
 
-                <button onclick="window.print()"
-                    class="w-full mt-5 bg-slate-800 text-white py-2.5 rounded-xl text-sm font-semibold no-print">
-                    Cetak / Simpan PDF
-                </button>
-            </div>
-        </main>
+                <section id="tab-absensi" class="no-print space-y-4">
+                    <div class="card px-4 py-3.5 flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">Daftar Kehadiran</p>
+                            <p class="text-xs text-slate-500">Catat kehadiran siswa pada pertemuan ini</p>
+                        </div>
+                        <input type="date" id="absen-tanggal" class="field px-3 py-2 text-sm font-semibold">
+                    </div>
+                    <div class="card overflow-hidden">
+                        <div id="list-siswa-absen"></div>
+                    </div>
+                    <button onclick="kirimAbsensi()" id="btn-simpan-absen"
+                        class="w-full rounded-lg bg-green-800 px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-900 active:scale-[.99]">
+                        Simpan Absensi Kelas
+                    </button>
+                </section>
 
-        <!-- Bottom Navigation Bar (Material Symbols) -->
-        <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex justify-around py-2 z-30 no-print">
-            <button onclick="switchTab('absensi')" id="nav-absensi"
-                class="flex flex-col items-center text-teal-700 font-bold text-xs gap-0.5">
-                <span class="material-symbols-outlined">
-                    home_max
-                </span>
-                <span>Absensi</span>
-            </button>
-            <button onclick="switchTab('nilai')" id="nav-nilai"
-                class="flex flex-col items-center text-slate-400 text-xs gap-0.5">
-                <span class="material-symbols-outlined">
-                    edit
-                </span>
-                <span>Input Nilai</span>
-            </button>
-            <button onclick="switchTab('raport')" id="nav-raport"
-                class="flex flex-col items-center text-slate-400 text-xs gap-0.5">
-               <span class="material-symbols-outlined">
-                    docs
-                </span>
-                <span>Raport</span>
-            </button>
-        </nav>
+                <section id="tab-nilai" class="hidden no-print space-y-4">
+                    <div class="card flex items-center justify-between px-4 py-3.5">
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">Penilaian Akademik</p>
+                            <p class="text-xs text-slate-500">Bobot: Tugas 30% &middot; UTS 30% &middot; UAS 40%</p>
+                        </div>
+                        <select id="nilai-semester" onchange="onSemesterChange()" class="field px-3 py-2 text-sm font-bold">
+                            <option value="Ganjil 2026">Ganjil 2026</option>
+                            <option value="Genap 2027">Genap 2027</option>
+                        </select>
+                    </div>
+                    <div class="card overflow-hidden">
+                        <div id="list-siswa-nilai"></div>
+                    </div>
+                    <button onclick="kirimNilai()" id="btn-simpan-nilai"
+                        class="w-full rounded-lg bg-green-800 px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-900 active:scale-[.99]">
+                        Simpan Semua Nilai
+                    </button>
+                </section>
 
+                <section id="tab-raport" class="hidden space-y-4">
+                    <div class="card flex flex-col gap-3 p-4 no-print sm:flex-row sm:items-end">
+                        <div class="flex-1">
+                            <label class="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-400">Pilih Siswa</label>
+                            <select id="raport-siswa" onchange="muatRaport()" class="field w-full px-3 py-2.5 text-sm"></select>
+                        </div>
+                    </div>
+
+                    <div id="print-area" class="card hidden p-6 sm:p-8">
+                        <div id="raport-loading" class="hidden loading-card absolute inset-0 z-10 min-h-[220px] items-center justify-center rounded-[14px] bg-white/95">
+                            <div class="flex flex-col items-center gap-3">
+                                <div class="loading-spinner"></div>
+                                <p class="text-sm font-semibold text-slate-600">Memuat data raport...</p>
+                            </div>
+                        </div>
+                        <div class="mb-6 border-b-2 border-slate-800 pb-4 text-center">
+                            <h3 class="brand-font text-lg font-extrabold uppercase text-slate-900">Laporan Hasil Belajar Siswa</h3>
+                            <p id="raport-subjudul" class="mt-1 text-xs text-slate-500">Semester Ganjil 2026</p>
+                        </div>
+                        <div class="mb-5 grid gap-1 text-sm sm:grid-cols-3">
+                            <p><span class="inline-block w-12 font-semibold text-slate-500">Nama</span><strong id="r-nama">-</strong></p>
+                            <p><span class="inline-block w-12 font-semibold text-slate-500">NIS</span><strong id="r-nis">-</strong></p>
+                            <p><span class="inline-block w-12 font-semibold text-slate-500">Kelas</span><strong id="r-kelas">-</strong></p>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full border-collapse border border-slate-300 text-xs">
+                                <thead class="bg-slate-100">
+                                    <tr>
+                                        <th class="border border-slate-300 px-3 py-2.5 text-left">Mata Pelajaran</th>
+                                        <th class="border border-slate-300 px-2 py-2.5 text-center">Tugas</th>
+                                        <th class="border border-slate-300 px-2 py-2.5 text-center">UTS</th>
+                                        <th class="border border-slate-300 px-2 py-2.5 text-center">UAS</th>
+                                        <th class="border border-slate-300 px-2 py-2.5 text-center">Akhir</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="r-tabel-nilai"></tbody>
+                            </table>
+                        </div>
+                        <div class="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs">
+                            <p class="mb-3 font-bold text-slate-700">Rekap Ketidakhadiran</p>
+                            <div class="grid grid-cols-3 text-center">
+                                <div>Sakit: <strong id="r-sakit">0</strong></div>
+                                <div>Izin: <strong id="r-izin">0</strong></div>
+                                <div>Alpa: <strong id="r-alpa">0</strong></div>
+                            </div>
+                        </div>
+                        <button onclick="window.print()" class="mt-5 w-full rounded-lg bg-slate-800 py-3 text-sm font-bold text-white no-print">Cetak / Simpan PDF</button>
+                    </div>
+                </section>
+            </main>
+        </div>
     </div>
-
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="app.js"></script>
 </body>
-
 </html>
